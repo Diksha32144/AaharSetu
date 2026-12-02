@@ -1,18 +1,50 @@
 import React, { useEffect, useState } from 'react';
-import { Utensils, MapPin, User, Phone, HeartHandshake } from 'lucide-react';
+import { Utensils, MapPin, User, Phone, HeartHandshake, LocateFixed, RotateCcw } from 'lucide-react';
 import FoodMap from './components/FoodMap';
 
 export default function App() {
   const [foodPosts, setFoodPosts] = useState([]);
   const [selectedPost, setSelectedPost] = useState(null);
+  const [radius, setRadius] = useState(10);
+  const [isNearbyMode, setIsNearbyMode] = useState(false);
 
-  // Fetch available food posts from your backend
-  useEffect(() => {
+  // 1. Load all available meals
+  const fetchAllFood = () => {
     fetch('http://localhost:5000/api/food')
       .then((res) => res.json())
-      .then((data) => setFoodPosts(data))
+      .then((data) => {
+        setFoodPosts(data);
+        setIsNearbyMode(false);
+      })
       .catch((err) => console.error('Error fetching food posts:', err));
+  };
+
+  useEffect(() => {
+    fetchAllFood();
   }, []);
+
+  // 2. Call your backend /api/food/nearby endpoint
+  const handleFindNearby = () => {
+    const queryNearby = (lat, lng) => {
+      fetch(`http://localhost:5000/api/food/nearby?latitude=${lat}&longitude=${lng}&radius=${radius}`)
+        .then((res) => res.json())
+        .then((data) => {
+          setFoodPosts(data);
+          setIsNearbyMode(true);
+        })
+        .catch((err) => console.error('Error fetching nearby posts:', err));
+    };
+
+    // Use browser location, or fall back to Kathmandu center if blocked
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => queryNearby(pos.coords.latitude, pos.coords.longitude),
+        () => queryNearby(27.7172, 85.3240)
+      );
+    } else {
+      queryNearby(27.7172, 85.3240);
+    }
+  };
 
   return (
     <div className="app-container">
@@ -32,6 +64,41 @@ export default function App() {
         </span>
       </header>
 
+      {/* Nearby Filter Bar */}
+      <div className="filter-bar">
+        <div className="icon-row">
+          <LocateFixed size={18} className="icon-peach" />
+          <strong>
+            {isNearbyMode ? `Showing meals within ${radius} km` : 'Showing all available meals'}
+          </strong>
+        </div>
+
+        <div className="filter-controls">
+          <select
+            className="pastel-select"
+            value={radius}
+            onChange={(e) => setRadius(Number(e.target.value))}
+          >
+            <option value={2}>Within 2 km</option>
+            <option value={5}>Within 5 km</option>
+            <option value={10}>Within 10 km</option>
+            <option value={25}>Within 25 km</option>
+          </select>
+
+          <button className="btn-mint" onClick={handleFindNearby}>
+            <LocateFixed size={16} />
+            Find Near Me
+          </button>
+
+          {isNearbyMode && (
+            <button className="btn-outline icon-row" onClick={fetchAllFood}>
+              <RotateCcw size={15} />
+              Show All
+            </button>
+          )}
+        </div>
+      </div>
+
       {/* Interactive Map */}
       <FoodMap
         foodPosts={foodPosts}
@@ -44,30 +111,42 @@ export default function App() {
         Available Donations (Click a card to locate on map)
       </h2>
 
-      <div className="food-grid">
-        {foodPosts.map((post) => (
-          <div
-            key={post.id}
-            className={`food-card ${selectedPost?.id === post.id ? 'selected' : ''}`}
-            onClick={() => setSelectedPost(post)}
-          >
-            <span className="food-tag">{post.quantity}</span>
-            <h3>{post.food_title}</h3>
+      {foodPosts.length === 0 ? (
+        <p style={{ color: 'var(--text-muted)' }}>No meals found within this distance. Try increasing the radius!</p>
+      ) : (
+        <div className="food-grid">
+          {foodPosts.map((post) => (
+            <div
+              key={post.id}
+              className={`food-card ${selectedPost?.id === post.id ? 'selected' : ''}`}
+              onClick={() => setSelectedPost(post)}
+            >
+              <div>
+                <span className="food-tag">{post.quantity}</span>
+                {post.distance !== undefined && (
+                  <span className="distance-pill">
+                    {Number(post.distance).toFixed(1)} km away
+                  </span>
+                )}
+              </div>
 
-            <p className="icon-row">
-              <MapPin size={16} className="icon-peach" />
-              <span>{post.address}</span>
-            </p>
+              <h3>{post.food_title}</h3>
 
-            <p className="icon-row">
-              <User size={16} className="icon-mint" />
-              <span>{post.donor_name}</span>
-              <Phone size={14} className="icon-mint" />
-              <span>{post.donor_phone}</span>
-            </p>
-          </div>
-        ))}
-      </div>
+              <p className="icon-row">
+                <MapPin size={16} className="icon-peach" />
+                <span>{post.address}</span>
+              </p>
+
+              <p className="icon-row">
+                <User size={16} className="icon-mint" />
+                <span>{post.donor_name}</span>
+                <Phone size={14} className="icon-mint" />
+                <span>{post.donor_phone}</span>
+              </p>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
