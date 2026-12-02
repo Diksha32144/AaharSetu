@@ -1,12 +1,41 @@
 import React, { useEffect, useState } from 'react';
-import { Utensils, MapPin, User, Phone, HeartHandshake, LocateFixed, RotateCcw } from 'lucide-react';
+import {
+  Utensils,
+  MapPin,
+  User,
+  Phone,
+  HeartHandshake,
+  LocateFixed,
+  RotateCcw,
+  LogIn,
+  UserPlus,
+  LogOut,
+} from 'lucide-react';
 import FoodMap from './components/FoodMap';
+import LoginModal from './components/LoginModal';
+import RegisterModal from './components/RegisterModal';
 
 export default function App() {
   const [foodPosts, setFoodPosts] = useState([]);
   const [selectedPost, setSelectedPost] = useState(null);
   const [radius, setRadius] = useState(10);
   const [isNearbyMode, setIsNearbyMode] = useState(false);
+
+  // Auth states
+  const [user, setUser] = useState(null);
+  const [token, setToken] = useState(null);
+  const [isLoginOpen, setIsLoginOpen] = useState(false);
+  const [isRegisterOpen, setIsRegisterOpen] = useState(false);
+
+  // Restore saved login session on refresh
+  useEffect(() => {
+    const savedToken = localStorage.getItem('aaharsetu_token');
+    const savedUser = localStorage.getItem('aaharsetu_user');
+    if (savedToken && savedUser) {
+      setToken(savedToken);
+      setUser(JSON.parse(savedUser));
+    }
+  }, []);
 
   // 1. Load all available meals
   const fetchAllFood = () => {
@@ -23,7 +52,7 @@ export default function App() {
     fetchAllFood();
   }, []);
 
-  // 2. Call your backend /api/food/nearby endpoint
+  // 2. Call backend /api/food/nearby endpoint
   const handleFindNearby = () => {
     const queryNearby = (lat, lng) => {
       fetch(`http://localhost:5000/api/food/nearby?latitude=${lat}&longitude=${lng}&radius=${radius}`)
@@ -35,7 +64,6 @@ export default function App() {
         .catch((err) => console.error('Error fetching nearby posts:', err));
     };
 
-    // Use browser location, or fall back to Kathmandu center if blocked
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         (pos) => queryNearby(pos.coords.latitude, pos.coords.longitude),
@@ -44,6 +72,18 @@ export default function App() {
     } else {
       queryNearby(27.7172, 85.3240);
     }
+  };
+
+  const handleLoginSuccess = (loggedInUser, jwtToken) => {
+    setUser(loggedInUser);
+    setToken(jwtToken);
+  };
+
+  const handleLogout = () => {
+    localStorage.removeItem('aaharsetu_token');
+    localStorage.removeItem('aaharsetu_user');
+    setUser(null);
+    setToken(null);
   };
 
   return (
@@ -58,10 +98,36 @@ export default function App() {
           </div>
         </div>
 
-        <span className="badge-count icon-row">
-          <Utensils size={16} />
-          {foodPosts.length} Available Meals
-        </span>
+        <div className="nav-actions">
+          <span className="badge-count icon-row">
+            <Utensils size={16} />
+            {foodPosts.length} Available Meals
+          </span>
+
+          {user ? (
+            <>
+              <span className="icon-row" style={{ fontSize: '0.9rem', fontWeight: 600 }}>
+                <User size={16} className="icon-mint" />
+                Hi, {user.name}
+              </span>
+              <button className="btn-outline icon-row" onClick={handleLogout}>
+                <LogOut size={15} />
+                Logout
+              </button>
+            </>
+          ) : (
+            <>
+              <button className="btn-outline icon-row" onClick={() => setIsLoginOpen(true)}>
+                <LogIn size={15} />
+                Login
+              </button>
+              <button className="btn-peach" onClick={() => setIsRegisterOpen(true)}>
+                <UserPlus size={16} />
+                Register
+              </button>
+            </>
+          )}
+        </div>
       </header>
 
       {/* Nearby Filter Bar */}
@@ -147,6 +213,26 @@ export default function App() {
           ))}
         </div>
       )}
+
+      {/* Separate Login & Register Modals */}
+      <LoginModal
+        isOpen={isLoginOpen}
+        onClose={() => setIsLoginOpen(false)}
+        onLoginSuccess={handleLoginSuccess}
+        onSwitchToRegister={() => {
+          setIsLoginOpen(false);
+          setIsRegisterOpen(true);
+        }}
+      />
+
+      <RegisterModal
+        isOpen={isRegisterOpen}
+        onClose={() => setIsRegisterOpen(false)}
+        onSwitchToLogin={() => {
+          setIsRegisterOpen(false);
+          setIsLoginOpen(true);
+        }}
+      />
     </div>
   );
 }
